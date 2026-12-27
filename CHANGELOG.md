@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
+
+- Added MIT licensing and included license files in the installation archive.
 
 - Replaced household-specific setup instructions with an English guide covering both polling modes, paid actions and history retention.
 - Added local Home Assistant branding, repository links, offline CI and version-checked releases.
