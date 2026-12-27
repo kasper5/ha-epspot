@@ -1,34 +1,93 @@
-# EPspot för Home Assistant 0.4.0
+<img src="custom_components/epspot/brand/icon.png" width="72" alt="">
 
-Inofficiell integration för ett konto. Bygger på observerade svar från webbappen. API:t kan ändras. Kontrollera tillåten användning med EPspot. Behåll tillgång till EPspot-appen. En start kan medföra kostnad.
+# EPspot for Home Assistant
 
-## Installation
+Monitor EV charging, check which outlets are available and track spending across a single EPspot account. The integration starts in **read-only mode**. Starting and stopping sessions is optional.
 
-1. Kopiera mappen `custom_components/epspot` till `/config/custom_components/epspot` och starta om Home Assistant.
-2. Lägg till **EPspot (unofficial)** under Enheter och tjänster. Ange egna konto- och anläggningsuppgifter. Lista ett uttag per rad, exempelvis `P001=000-000-001`. Använd bara uttag du har rätt att använda.
-3. Kontrollera uttagen med `epspot.verify_outlets` innan du aktiverar styrning. Kontrollera alltid platsen innan du godkänner laddning.
-4. Exemplen i `examples/` är valfria. Byt ut `example_car_*`, `notify.mobile_app_your_phone` och `/lovelace/charging` mot dina egna entiteter och sökvägar. Lägg aldrig upp kontouppgifter eller Home Assistants lagringsfiler.
+This community project uses the EPspot web app's undocumented API. It may change without warning. Check that your provider permits automated access and keep the official app available.
 
-Skriptet `install.sh` är endast för uppgradering från 0.2.1. Ta backup först och kör `sh install.sh && ha core check` i den uppackade katalogen. Starta om Core om kontrollen lyckas.
+[Changes](CHANGELOG.md) · [Report a problem](https://github.com/kasper5/ha-epspot/issues) · [Development and releases](CONTRIBUTING.md)
 
-## Kontohistorik
+## Install
 
-Statistiken gäller alla avslutade CHARGE-sessioner på kontot och använder sluttid i Home Assistants tidszon. Sätt tidszonen till Europe/Stockholm. En laddning över ett månadsskifte hamnar helt i slutmånaden. Positiv energi räknas vid antal och snitt. Alla avgifter ingår i totalsumman. Kostnad hämtas från debitedCostSum och avrundas till ören per session. Historik från före första tillgängliga posten och luckor i EPspots svar kan saknas. Inga extra API-anrop behövs.
+1. Download the source archive for a [release](https://github.com/kasper5/ha-epspot/releases) or clone this repository. Copy only `custom_components/epspot` into Home Assistant's `/config/custom_components/`.
+2. Check that `/config/custom_components/epspot/manifest.json` exists. Restart Home Assistant.
+3. Open **Settings → Devices & services → Add integration → EPspot (unofficial)**.
 
-Historiken sparas i HA:s lokala lagring per integrationspost med sessions-ID, sluttid, energi och kostnad. Den uppdateras efter lyckad historikhämtning. Samma ID ersätts vid rättelse. Att ta bort integrationsposten tar bort dess lokala historik. Om API:t ger färre poster behålls äldre lokala poster. En saknad eller felaktig kostnad eller energi pausar statistikuppdateringen.
+If your HACS installation can access the repository, add its GitHub URL as a custom repository of type **Integration** instead of copying files. Use one installation method. For upgrades, back up Home Assistant first. The included `install.sh` only upgrades version 0.2.1 to 0.4.0. Skip it for new installations and later versions.
 
-Rapporten går till notify.mobile_app_your_phone kl. 08 första dagen i månaden. Försök görs på hel timme resten av dagen och vid omstart efter 08 om rapporten saknas. Historiken ska vara yngre än 30 minuter. Hjälparen sparar rapportmånaden efter lyckat notisanrop. Tryck på notisen för att öppna bilvyn. Kör inte åtgärderna manuellt eftersom det hoppar över tidsvillkoren.
+## Connect your account
 
-## Befintlig laddningsnotis och säkerhetskontroller
+Use your EPspot login and the IDs for a single site. In your own EPspot session, the fields below can be found in a session record. Ask the operator if you do not know the site IDs. Never share a raw session record.
 
-- Laddningsnotisen väntar 12 sekunder och ger Kia upp till ytterligare 75 sekunder att rapportera hemmaläge, ansluten kabel, avstängd laddning och batterinivå under AC-gränsen. En ny läsning av garaget görs via `epspot.check_connection`.
-- En direktknapp kräver exakt ett uttag med kabel utan session och en observerad övergång från ledigt till anslutet. Två lyckade avläsningar får ha högst 100 sekunders mellanrum. Övergången måste ha upptäckts mellan 90 sekunder före och 120 sekunder efter Kia-händelsen. Tiden gäller observationen, inte den exakta inkopplingen. Redan anslutna uttag efter omstart, flera kandidater eller osäker data ger bara en genväg till laddplatserna och Ignorera. En känd frånkopplad station med STATUS_CONTACT_LOST ger ingen kandidat men hindrar inte förslag för andra platser.
-- Notisen är giltig i fem minuter. Vid bekräftelse kontrolleras bilvillkoren, garaget, samma observerade anslutning, kontots öppna sessioner och det individuella uttagets status. Urkoppling som observerats av integrationen bryter kontinuiteten. Ett kabelbyte mellan avläsningar kan missas. EPspot kan inte identifiera vilken bil som är ansluten. Det finns ingen automatisk start eller stopp.
-- Manuella dashboardanrop behåller tidigare fält och individuella kontroller. Garage, namn, ID, kabel, tillgänglighet och statusrapportens ålder på högst fem minuter kontrolleras vid start i garageläge. V3 lägger till ett valfritt anslutnings-ID. Start och stopp sker ett i taget. Ny start spärras i 60 sekunder efter ett skrivförsök. Ett direkt stopp tillåts för en entydigt verifierad, stoppbar egen session med status ACTIVE eller WAITING_FOR_ACTIVATION. Samma stopp spärras i 60 sekunder. Spärrar och observationer finns i minnet och återställs vid omladdning.
-- Inga automatiska omförsök av start eller stopp. Vid timeout kontrollerar integrationen status genom läsning. Kontrollera själv i EPspot-appen om resultatet är osäkert.
-- Normalt kontrolleras sessioner och garage varje minut, historik var 15:e minut. Utan garage-ID hämtas individuella uttag var femte minut och direktknappen i v3 är avstängd. Fel skjuter upp nya läsförsök i respektive flöde med 1, 2, 4, 8 och upp till 15 minuter, eller längre vid numeriskt Retry-After. Återförsök sker vid nästa uppdatering efter väntetiden. Sessionsfel pausar all schemalagd hämtning. En nekad läsning med HTTP 401 förnyar inloggningen en gång. Vid tillfälligt historikfel ligger senaste lyckade historik kvar i minnet. Saknade mätvärden kan visas som okända.
-- **API status** visar online, degraded vid delvis fel, offline vid sessionsfel och auth_error vid nekad inloggning. Home Assistant kan också göra integrationen otillgänglig vid krav på ny inloggning. **Last session update** och **Last garage update** visar senaste lyckade läsningar. **Response time** avser sessionerna i millisekunder inklusive eventuell inloggning. **Consecutive errors** är högsta antalet läsfel i följd för något av de tre flödena. **Monitored outlets** är antalet konfigurerade platser.
+| Setup field | EPspot field | Purpose |
+| --- | --- | --- |
+| Provider ID | `providerRef` | Operator UUID |
+| Plant ID | `plantRef` | Site UUID |
+| Garage location ID | `locationRef` | Optional UUID for a single group of outlets |
+| Favorite outlets | `outletId` | One unique label and ID per line |
 
-## Testning
+Example with fictitious IDs
 
-Kör `python3 -m unittest discover -s tests -v` med aiohttp, PyYAML och Jinja2. Testerna använder syntetiska data, en förenklad Home Assistant-koordinator och lokalt renderade mallar. De utför inga nätverksanrop och ersätter inte test på din installation.
+```text
+P001=000-000-001
+P002=000-000-002
+```
+
+| Mode | Outlets | Normal outlet refresh | Verification |
+| --- | ---: | --- | --- |
+| Garage location configured | 1–30 | Every minute in one request | All IDs must belong to that location |
+| Individual outlets | 1–10 | Every five minutes | Setup checks the first outlet |
+
+Use the full outlet name or the printed parking number, such as `P001`, when the name ends in “P 001”. In garage mode, run this read-only check in **Developer tools → Actions**. Confirm that every returned name matches its physical outlet.
+
+```yaml
+action: epspot.verify_outlets
+data: {}
+```
+
+Open **Configure** on the integration to edit outlets, change the location or enable experimental controls.
+
+## Read the sensors
+
+- **Session** shows the account's status, outlet, open session count, power, energy, cost, duration and tariff. An active session can draw 0 kW when the car has reached its charge limit.
+- **Outlets** show reported status and cable presence. An unavailable cable reading means the state is unknown. A busy outlet can belong to another account.
+- **History** includes the last charge and account totals for the current month, previous month and current year. Costs are in SEK. Statistics cover all completed charging sessions returned for the account, including other sites.
+- **Diagnostics** show API health, last successful garage and session reads, response time, consecutive errors and monitored outlet count.
+
+Sessions normally refresh every minute and history every 15 minutes. A failed read delays further attempts. Check update times before relying on old values.
+
+### How totals are calculated
+
+Sessions are assigned to the month they **end** in Home Assistant's time zone. The ledger counts positive-energy sessions for averages and includes all reported fees in the total. Costs are rounded to the nearest öre per session. A corrected record replaces the previous entry with the same ID.
+
+History can be incomplete before the first available record. The local ledger retains previously fetched sessions, even when the API returns fewer records later. **Removing the integration deletes its local history.** Back up before removing or reconfiguring the account.
+
+## Optional charging controls
+
+**Starting a session can cost money.** EPspot cannot identify your vehicle from a plugged-in cable. Check the physical outlet before each start. The integration never starts charging on its own.
+
+| Action | Use |
+| --- | --- |
+| `epspot.check_connection` | Read-only check for a recent garage connection. Supply `event_time` in ISO 8601 format with a time zone. |
+| `epspot.start_charging` | Requires a configured `outlet_id` and explicit `confirm: true`. The notification can also supply a `connection_id`. |
+| `epspot.stop_charging` | Requires the same explicit confirmation and a single verified, stoppable session on your account at that outlet. |
+
+User-initiated writes require an administrator. The integration serializes writes, checks current state and blocks rapid repeats for 60 seconds. It never automatically retries a paid start or stop. If a command times out, check the official app before trying again.
+
+## Optional examples
+
+The [Swedish charging notification](examples/epspot-laddningsnotis-v3.yaml) is a single automation. The [monthly report](examples/epspot_manadsrapport.yaml) is a Home Assistant package with a helper. Replace `example_car_*`, `notify.mobile_app_your_phone` and `/lovelace/charging` with your own entities and dashboard path before enabling either example.
+
+The notification offers a start button for five minutes only when a single recent connection matches the vehicle event. A restart, ambiguous readings or an old connection can suppress the button. A cable swap between readings can go undetected. The monthly report checks for fresh history on the first day of the month from 08:00 local time.
+
+## Troubleshooting
+
+| Symptom | First check |
+| --- | --- |
+| Authentication failed | Reauthenticate the existing entry with the current password to preserve history. |
+| Missing outlet or name mismatch | Check the location UUID, label and printed ID. Avoid inferring IDs from nearby outlets. |
+| Old totals or degraded API | Check diagnostic timestamps and wait for the next successful read. |
+| No start button | Check vehicle sensors, garage mode and recent connection history. Use the official app if uncertain. |
+
+Protect Home Assistant storage and backups. Redact email addresses, tokens, billing details, locations and device identifiers before reporting an issue.
