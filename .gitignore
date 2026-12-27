@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+.storage/
+secrets.yaml
+.venv/
+*.zip

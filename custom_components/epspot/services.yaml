@@ -1,0 +1,51 @@
+start_charging:
+  name: Start charging (experimental)
+  description: Start a paid charging session at the explicitly confirmed outlet. Only use for your connected vehicle.
+  fields:
+    outlet_id:
+      name: Outlet ID
+      required: true
+      selector:
+        text:
+    confirm:
+      name: Confirm this is my connected vehicle
+      description: This can start a paid session. Verify the outlet physically before each action.
+      required: true
+      default: false
+      selector:
+        boolean:
+    connection_id:
+      name: Observed connection
+      description: Optional continuity check from the charging notification. Omit for manual starts.
+      required: false
+      selector:
+        text:
+stop_charging:
+  name: Stop charging (experimental)
+  description: Stop your verified account session at the explicitly confirmed outlet.
+  fields:
+    outlet_id:
+      name: Outlet ID
+      required: true
+      selector:
+        text:
+    confirm:
+      name: Confirm stop
+      required: true
+      default: false
+      selector:
+        boolean:
+verify_outlets:
+  name: Verify configured outlet names
+  description: Read each configured outlet once to verify its actual name and garage. No charging starts or stops.
+
+check_connection:
+  name: Check recent connection
+  description: Refresh the garage and suggest at most one new connection. Read-only.
+  fields:
+    event_time:
+      name: Vehicle plug event
+      description: ISO 8601 timestamp with time zone.
+      required: true
+      selector:
+        text:

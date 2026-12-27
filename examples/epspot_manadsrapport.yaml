@@ -1,0 +1,48 @@
+input_text:
+  epspot_rapport_skickad:
+    name: EPspot senaste månadsrapport
+    max: 7
+
+automation:
+  - id: epspot_manadsrapport
+    alias: EPspot – Månadsrapport
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "0"
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ now().day == 1 and now().hour >= 8
+             and is_state('sensor.epspot_charge_statistics', now().strftime('%Y-%m'))
+             and 0 <= as_timestamp(now()) - as_timestamp(state_attr('sensor.epspot_charge_statistics','updated_at'),0) < 1800
+             and (state_attr('sensor.epspot_charge_statistics','months') or []) | length == 6 }}
+    actions:
+      - variables:
+          m: "{{ state_attr('sensor.epspot_charge_statistics','months')[-2] }}"
+          p: "{{ state_attr('sensor.epspot_charge_statistics','months')[-3] }}"
+          first: "{{ state_attr('sensor.epspot_charge_statistics','first_date') or '9999-12-31' }}"
+      - condition: template
+        value_template: >-
+          {{ states('input_text.epspot_rapport_skickad') not in ['unavailable', m.month]
+             and m.month == (now() - timedelta(days=1)).strftime('%Y-%m') }}
+      - action: notify.mobile_app_your_phone
+        data:
+          title: "⚡ EPspot · {{ m.month }}"
+          message: >-
+            {{ m['count'] }} {{ 'laddning' if m['count'] == 1 else 'laddningar' }} · {{ ('%.2f' | format(m.energy)) | replace('.', ',') }} kWh · {{ ('%.2f' | format(m.cost)) | replace('.', ',') }} kr.
+            {% if m['count'] > 0 %}Snitt {{ ('%.2f' | format(m.avg_energy)) | replace('.', ',') }} kWh och {{ ('%.2f' | format(m.avg_cost)) | replace('.', ',') }} kr per laddning.{% endif %}
+            {% if first > m.month ~ '-01' %}Begränsad historik för månaden.
+            {% elif first > p.month ~ '-01' %}För lite historik för jämförelse.
+            {% else %}{{ p.month }} var kostnaden {{ ('%.2f' | format(p.cost)) | replace('.', ',') }} kr.
+            Skillnad {{ '+' if m.cost > p.cost else '' }}{{ ('%.2f' | format(m.cost - p.cost)) | replace('.', ',') }} kr.{% endif %}
+          data:
+            tag: "epspot-rapport-{{ m.month }}"
+            url: /lovelace/charging
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.epspot_rapport_skickad
+        data:
+          value: "{{ m.month }}"

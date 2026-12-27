@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "EPspot account",
+        "description": "Unofficial read-only setup. Enter one Label=000-000-000 per line. A location ID enables one bulk status request per minute and permits up to 30 explicitly selected outlets.",
+        "data": {
+          "username": "Email / username",
+          "password": "Password",
+          "provider_id": "Provider ID",
+          "plant_id": "Plant ID",
+          "outlets": "Favorite outlets",
+          "location_id": "Garage location ID (optional)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate EPspot",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Authentication failed",
+      "invalid_config": "Check IDs, credentials, outlet labels and garage membership",
+      "cannot_connect": "Could not read the EPspot account or outlet status"
+    },
+    "abort": {
+      "already_configured": "Already configured",
+      "single_instance_allowed": "Only one account is supported",
+      "reauth_successful": "Reauthentication successful"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "EPspot settings",
+        "description": "Configure the permitted outlets and optional garage ID. Use one Label=000-000-000 per line. With a garage ID all selected outlets must belong to that location; up to 30 outlets are supported. Without a garage ID, at most 10 outlets are supported. Experimental controls require explicit confirmation; verify outlet names and your authorization.",
+        "data": {
+          "enable_controls": "Enable experimental start and stop actions",
+          "location_id": "Garage location ID (optional)",
+          "outlets": "Configured outlets"
+        }
+      }
+    },
+    "error": {
+      "invalid_config": "Check outlet labels, IDs and garage membership. More than ten outlets require a location ID.",
+      "invalid_auth": "Authentication failed. Reauthenticate the integration.",
+      "cannot_connect": "Could not read EPspot outlet status."
+    }
+  },
+  "services": {
+    "verify_outlets": {
+      "name": "Verify configured outlet names",
+      "description": "Read each configured outlet once to verify its actual name and garage. No charging starts or stops."
+    }
+  }
+}

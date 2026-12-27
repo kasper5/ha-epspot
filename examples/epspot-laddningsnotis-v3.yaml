@@ -1,0 +1,155 @@
+alias: EPspot - Laddningsnotis
+description: Elbil hemma. Kontrollerar garaget på nytt. Erbjuder manuell start för en enda nyligen upptäckt anslutning.
+  Övriga fall hänvisas till laddplatsöversikten.
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.example_car_ev_battery_plug
+    from: 'off'
+    to: 'on'
+    id: connected
+  - trigger: state
+    entity_id: binary_sensor.example_car_ev_battery_plug
+    to:
+      - 'off'
+      - unknown
+      - unavailable
+    id: disconnected
+conditions: []
+actions:
+  - action: notify.mobile_app_your_phone
+    continue_on_error: true
+    data:
+      message: clear_notification
+      data:
+        tag: epspot_charge_prompt
+  - condition: template
+    value_template: '{{ trigger is defined and trigger.id | default('''') == ''connected'' }}'
+  - variables:
+      event_time: '{{ trigger.to_state.last_changed.isoformat() }}'
+      action_prefix: '{{ ''EPSPOT_'' ~ context.id ~ ''_'' }}'
+  - delay: 00:00:12
+  - wait_template: |-
+      {% set soc = states('sensor.example_car_ev_battery_level') | float(none) %}
+      {% set limit = states('number.example_car_ac_charging_limit') | float(none) %}
+      {{ is_state('binary_sensor.example_car_ev_battery_plug', 'on')
+         and is_state('device_tracker.example_car_location', 'home')
+         and is_state('binary_sensor.example_car_ev_battery_charge', 'off')
+         and soc is not none and limit is not none and 0 <= soc < limit <= 100 }}
+    timeout: 00:01:15
+    continue_on_timeout: false
+  - action: epspot.check_connection
+    data:
+      event_time: '{{ event_time }}'
+    response_variable: scan
+    continue_on_error: true
+  - condition: template
+    value_template: |-
+      {% set soc = states('sensor.example_car_ev_battery_level') | float(none) %}
+      {% set limit = states('number.example_car_ac_charging_limit') | float(none) %}
+      {{ is_state('binary_sensor.example_car_ev_battery_plug', 'on')
+         and is_state('device_tracker.example_car_location', 'home')
+         and is_state('binary_sensor.example_car_ev_battery_charge', 'off')
+         and soc is not none and limit is not none and 0 <= soc < limit <= 100 }}
+  - condition: template
+    value_template: |-
+      {{ (scan | default({}, true)).get('reason', '') != 'session_open'
+         and states('sensor.epspot_open_sessions') in ['0', 'unknown', 'unavailable'] }}
+  - variables:
+      selected: |-
+        {% set pick = scan.get('candidate', {}) if scan is defined and scan is mapping else {} %}
+        {{ pick if pick is mapping and pick.connection_id is defined and pick.outlet_id is defined
+           and pick.label is defined and is_state('sensor.epspot_status','IDLE')
+           and is_state('sensor.epspot_open_sessions','0') else {} }}
+  - action: notify.mobile_app_your_phone
+    data:
+      title: Elbil · Laddning
+      message: |-
+        Batteri {{ states('sensor.example_car_ev_battery_level') }} %, laddgräns {{ states('number.example_car_ac_charging_limit') }} %.
+        {% if selected.connection_id is defined %}
+          Ny anslutning på {{ selected.label }}. Kontrollera att din bil står där. Starten är avgiftsbelagd. Knappen gäller i 5 minuter.
+        {% else %}
+          Ingen entydig ny anslutning. Öppna översikten och kontrollera platsnumret.
+        {% endif %}
+      data:
+        tag: epspot_charge_prompt
+        url: /lovelace/charging
+        actions: |-
+          {% set buttons = [] %}
+          {% if selected.connection_id is defined %}
+            {% set buttons = [{'action': action_prefix ~ 'START', 'title': 'Starta ' ~ selected.label,
+                               'authenticationRequired': true, 'icon': 'sfsymbols:bolt.fill'}] %}
+          {% endif %}
+          {{ buttons + [{'action': 'URI', 'title': 'Visa laddplatser', 'uri': '/lovelace/charging'},
+                        {'action': action_prefix ~ 'IGNORE', 'title': 'Ignorera'}] }}
+  - wait_for_trigger:
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: '{{ action_prefix ~ ''START'' }}'
+        id: start
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: '{{ action_prefix ~ ''IGNORE'' }}'
+        id: ignore
+    timeout: 00:05:00
+    continue_on_timeout: true
+  - action: notify.mobile_app_your_phone
+    continue_on_error: true
+    data:
+      message: clear_notification
+      data:
+        tag: epspot_charge_prompt
+  - condition: template
+    value_template: '{{ wait.trigger is not none and wait.trigger.id == ''start'' and selected.connection_id is defined }}'
+  - if:
+      - condition: state
+        entity_id: binary_sensor.example_car_ev_battery_plug
+        state: 'on'
+      - condition: state
+        entity_id: device_tracker.example_car_location
+        state: home
+      - condition: state
+        entity_id: binary_sensor.example_car_ev_battery_charge
+        state: 'off'
+      - condition: state
+        entity_id: sensor.epspot_status
+        state: IDLE
+      - condition: state
+        entity_id: sensor.epspot_open_sessions
+        state: '0'
+      - condition: template
+        value_template: '{% set soc = states(''sensor.example_car_ev_battery_level'') | float(none) %} {% set limit = states(''number.example_car_ac_charging_limit'')
+          | float(none) %} {{ soc is not none and limit is not none and 0 <= soc < limit <= 100 }}'
+    then:
+      - action: epspot.start_charging
+        continue_on_error: true
+        data:
+          outlet_id: '{{ selected.outlet_id }}'
+          confirm: true
+          connection_id: '{{ selected.connection_id }}'
+      - wait_template: |-
+          {{ is_state('sensor.epspot_open_sessions', '1')
+             and is_state('sensor.epspot_active_outlet', selected.outlet_id)
+             and states('sensor.epspot_status') in ['ACTIVE','WAITING_FOR_ACTIVATION'] }}
+        timeout: 00:01:30
+        continue_on_timeout: true
+      - action: notify.mobile_app_your_phone
+        data:
+          title: EPspot
+          message: |-
+            {% if wait.completed %}
+              Din session på {{ selected.label }} är registrerad. Se aktuell effekt i översikten.
+            {% else %}
+              Start på {{ selected.label }} kunde inte bekräftas. Kontrollera EPspot-appen innan du försöker igen.
+            {% endif %}
+          data:
+            url: /lovelace/charging
+    else:
+      - action: notify.mobile_app_your_phone
+        data:
+          title: EPspot
+          message: Förutsättningarna har ändrats. Ingen start begärdes. Kontrollera bilen och laddplatsen.
+          data:
+            url: /lovelace/charging
+mode: restart
